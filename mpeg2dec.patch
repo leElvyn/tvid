@@ -1,0 +1,136 @@
+diff --git a/include/video_out.h b/include/video_out.h
+index 0910247..1eb2e1c 100644
+--- a/include/video_out.h
++++ b/include/video_out.h
+@@ -24,6 +24,7 @@
+ #ifndef LIBMPEG2_VIDEO_OUT_H
+ #define LIBMPEG2_VIDEO_OUT_H
+ 
++#include <stdint.h>
+ struct mpeg2_sequence_s;
+ struct mpeg2_convert_init_s;
+ typedef struct {
+@@ -40,6 +41,7 @@ struct vo_instance_s {
+ 		   unsigned int chroma_height, vo_setup_result_t * result);
+     void (* setup_fbuf) (vo_instance_t * instance, uint8_t ** buf, void ** id);
+     void (* set_fbuf) (vo_instance_t * instance, uint8_t ** buf, void ** id);
++    void (* set_flags) (vo_instance_t * instance, uint32_t flags, uint32_t frame_period);
+     void (* start_fbuf) (vo_instance_t * instance,
+ 			 uint8_t * const * buf, void * id);
+     void (* draw) (vo_instance_t * instance, uint8_t * const * buf, void * id);
+diff --git a/libvo/video_out_pgm.c b/libvo/video_out_pgm.c
+index ef9ad65..b0a489c 100644
+--- a/libvo/video_out_pgm.c
++++ b/libvo/video_out_pgm.c
+@@ -25,6 +25,7 @@
+ 
+ #include "config.h"
+ 
++#include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -46,6 +47,8 @@ typedef struct pgm_instance_s {
+     uint32_t md5_hash[4];
+     uint32_t md5_block[16];
+     uint32_t md5_bytes;
++    uint32_t flags;
++    uint32_t frame_period;
+ } pgm_instance_t;
+ 
+ static void file_writer (pgm_instance_t * instance, uint8_t * ptr, size_t size)
+@@ -59,8 +62,13 @@ static void internal_draw_frame (pgm_instance_t * instance,
+     static uint8_t black[16384] = { 0 };
+     int i;
+ 
++    static uint8_t flags[30];
++    sprintf(flags, "%d %d\n", instance->flags, instance->frame_period);
++
+     instance->writer (instance, (uint8_t *)instance->header,
+ 		      strlen (instance->header));
++    instance->writer (instance, flags,
++		      strlen (flags));
+     for (i = 0; i < instance->height; i++) {
+ 	instance->writer (instance, buf[0] + i * instance->width,
+ 			  instance->width);
+@@ -118,6 +126,14 @@ static int pgm_setup (vo_instance_t * _instance, unsigned int width,
+     return 0;
+ }
+ 
++static void set_flags (vo_instance_t * _instance, uint32_t flags, uint32_t frame_period) {
++    pgm_instance_t * instance;
++
++    instance = (pgm_instance_t *) _instance;
++    instance->flags = flags;
++    instance->frame_period = frame_period;
++}
++
+ static vo_instance_t * internal_open (void draw (vo_instance_t *,
+ 						 uint8_t * const *, void *),
+ 				      void writer (pgm_instance_t *,
+@@ -132,6 +148,7 @@ static vo_instance_t * internal_open (void draw (vo_instance_t *,
+     instance->vo.setup = pgm_setup;
+     instance->vo.setup_fbuf = NULL;
+     instance->vo.set_fbuf = NULL;
++    instance->vo.set_flags = set_flags;
+     instance->vo.start_fbuf = NULL;
+     instance->vo.draw = draw;
+     instance->vo.discard = NULL;
+diff --git a/src/mpeg2dec.c b/src/mpeg2dec.c
+index 59b36d7..6669d0a 100644
+--- a/src/mpeg2dec.c
++++ b/src/mpeg2dec.c
+@@ -280,6 +280,8 @@ static void decode_mpeg2 (uint8_t * current, uint8_t * end)
+ 	if (verbose)
+ 	    dump_state (stderr, state, info,
+ 			total_offset - mpeg2_getpos (mpeg2dec), verbose);
++	
++
+ 	switch (state) {
+ 	case STATE_BUFFER:
+ 	    return;
+@@ -320,21 +322,30 @@ static void decode_mpeg2 (uint8_t * current, uint8_t * end)
+ 	    }
+ 	    mpeg2_skip (mpeg2dec, (output->draw == NULL));
+ 	    break;
+-	case STATE_PICTURE:
+-	    /* might skip */
+-	    /* might set fbuf */
+-	    if (output->set_fbuf) {
+-		uint8_t * buf[3];
+-		void * id;
++  case STATE_PICTURE:
++    /* might skip */
++    /* might set fbuf */
++		mpeg2_picture_t* pic = ((state == STATE_PICTURE) ?
++			info->current_picture : info->current_picture_2nd);
++		printf("TFF : %s, ", pic->flags & PIC_FLAG_TOP_FIELD_FIRST ? " true": "false");
++		printf("PROG : %s, ", pic->flags & PIC_FLAG_PROGRESSIVE_FRAME ? " true": "false");
++		printf("RFF : %s\n", pic->flags & PIC_FLAG_REPEAT_FIRST_FIELD ? " true": "false");
++    
++
++    output->set_flags(output, pic->flags, info->sequence->frame_period);
++    if (output->set_fbuf) {
++      uint8_t *buf[3];
++      void *id;
++
++      output->set_fbuf(output, buf, &id);
++      mpeg2_set_buf(mpeg2dec, buf, id);
++    }
++    if (output->start_fbuf)
++      output->start_fbuf(output, info->current_fbuf->buf,
++                          info->current_fbuf->id);
+ 
+-		output->set_fbuf (output, buf, &id);
+-		mpeg2_set_buf (mpeg2dec, buf, id);
+-	    }
+-	    if (output->start_fbuf)
+-		output->start_fbuf (output, info->current_fbuf->buf,
+-				    info->current_fbuf->id);
+-	    break;
+-	case STATE_SLICE:
++    break;
++  case STATE_SLICE:
+ 	case STATE_END:
+ 	case STATE_INVALID_END:
+ 	    /* draw current picture */
