@@ -330,8 +330,9 @@ static void decode_mpeg2 (uint8_t * current, uint8_t * end)
 		printf("TFF : %s, ", pic->flags & PIC_FLAG_TOP_FIELD_FIRST ? " true": "false");
 		printf("PROG : %s, ", pic->flags & PIC_FLAG_PROGRESSIVE_FRAME ? " true": "false");
 		printf("RFF : %s\n", pic->flags & PIC_FLAG_REPEAT_FIRST_FIELD ? " true": "false");
+    
 
-    output->set_flags(output, pic->flags);
+    output->set_flags(output, pic->flags, info->sequence->frame_period);
     if (output->set_fbuf) {
       uint8_t *buf[3];
       void *id;

@@ -48,6 +48,7 @@ typedef struct pgm_instance_s {
     uint32_t md5_block[16];
     uint32_t md5_bytes;
     uint32_t flags;
+    uint32_t frame_period;
 } pgm_instance_t;
 
 static void file_writer (pgm_instance_t * instance, uint8_t * ptr, size_t size)
@@ -61,8 +62,8 @@ static void internal_draw_frame (pgm_instance_t * instance,
     static uint8_t black[16384] = { 0 };
     int i;
 
-    static uint8_t flags[12];
-    sprintf(flags, "%d\n", instance->flags);
+    static uint8_t flags[30];
+    sprintf(flags, "%d %d\n", instance->flags, instance->frame_period);
 
     instance->writer (instance, (uint8_t *)instance->header,
 		      strlen (instance->header));
@@ -125,11 +126,12 @@ static int pgm_setup (vo_instance_t * _instance, unsigned int width,
     return 0;
 }
 
-static void set_flags (vo_instance_t * _instance, uint32_t flags) {
+static void set_flags (vo_instance_t * _instance, uint32_t flags, uint32_t frame_period) {
     pgm_instance_t * instance;
 
     instance = (pgm_instance_t *) _instance;
     instance->flags = flags;
+    instance->frame_period = frame_period;
 }
 
 static vo_instance_t * internal_open (void draw (vo_instance_t *,

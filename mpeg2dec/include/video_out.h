@@ -41,7 +41,7 @@ struct vo_instance_s {
 		   unsigned int chroma_height, vo_setup_result_t * result);
     void (* setup_fbuf) (vo_instance_t * instance, uint8_t ** buf, void ** id);
     void (* set_fbuf) (vo_instance_t * instance, uint8_t ** buf, void ** id);
-    void (* set_flags) (vo_instance_t * instance, uint32_t flags);
+    void (* set_flags) (vo_instance_t * instance, uint32_t flags, uint32_t frame_period);
     void (* start_fbuf) (vo_instance_t * instance,
 			 uint8_t * const * buf, void * id);
     void (* draw) (vo_instance_t * instance, uint8_t * const * buf, void * id);
