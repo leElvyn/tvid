@@ -1,0 +1,4 @@
+numpy==2.4.6
+numba==0.65.0
+opencv==4.13.0
+opencv-python==5.0.0.93
